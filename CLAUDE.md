@@ -85,43 +85,55 @@ F:\Projects\thenar-bin\tools\arduino-cli\arduino-cli.exe compile --fqbn esp32:es
 Secrets: `firmware/libraries/ThenarLink/src/team_config.h` (Wi-Fi password + link key) is git-ignored — make it with
 `python firmware/tools/new_key.py "Thenar Walker" <password>`. Never commit it or paste the password into tracked files.
 
-## Gamepad (Bluetooth Classic — reopened 29 Nov 2026)
-Because the COM5 board is a classic ESP32, a BT-Classic pad *is* reachable, and **Bluepad32 4.1.0 runs on it**
-(`esp32-bluepad32:esp32:esp32`, `BTstack up and running at 3C:8A:1F:AF:1E:1E`). A raw inquiry found the owner's
-**EvoFox One S** at `98:b6:e7:2d:59:33`, name "Xbox Wireless Controller" (the clone copies the Xbox identity),
-COD `0x000508` → major 0x05 Peripheral / minor 0x02 **gamepad**. It bonds, holds the link and streams reports.
-COD decode: `major = (cod>>8)&0x1F`, `minor = (cod>>2)&0x3F`.
+## Gamepad: WORKING on the classic ESP32 (29 Nov 2026) — the pad must be in **Switch mode**
+The COM5 board is a classic ESP32, so it has Bluetooth Classic and **Bluepad32 4.1.0 drives the owner's EvoFox One S
+fully**. The whole difficulty was the pad's *mode*, not the board, the battery or the code.
 
-**Open problem: every report is zero — and the cause is known.** Captures with the pad charged and the link stable
-gave 210 then 338 consecutive samples of `L(0,0) R(0,0) btn 0x0000 dpad 0x00 misc 0x00 L2 0 R2 0`, never once moving.
-The connect banner and the BTstack log say why:
-```
-*** CONNECTED: "XBox One"  addr 98:B6:E7:2D:59:33  vid/pid 045E:02E0  gamepad=0
-on_l2cap_data_packet: invalid cid: 0x0042, ignoring packet
-```
-- vid/pid **045E:02E0** is Microsoft's **Xbox One S** controller, so Bluepad32 matches it and loads its Xbox One
-  driver, which expects the Xbox **BLE/GIP** protocol. The clone actually speaks plain **BT-Classic HID**.
-- `invalid cid: 0x0042, ignoring packet` — the pad's reports *do* arrive, on an L2CAP channel that driver never
-  opened, so **BTstack discards them**. Zeros are dropped packets, not a bad bit mapping.
-- `gamepad=0` at connect: `isGamepad()` was false when the banner printed (it turns true later).
+**The rule: put the pad in Switch mode with `Y` + `Home`.** Then it pairs as a Nintendo Pro Controller and everything
+works — verified over 663 change events: all 10 buttons, all 4 d-pad directions plus diagonals, Home / − / +, and both
+sticks across their full range.
 
-This is the grain of truth in the old "Xbox One S needs fw 5.x" note. Fixing it inside Bluepad32 means overriding the
-vid/pid→parser match, and the Arduino core ships precompiled, so it is not a quick patch. **Worth trying first:** the
-pad's other modes (on these clones, hold Home + A / B / X / Y for Android / iOS / PC / Switch) — a different vid/pid
-makes Bluepad32 load the generic-HID or Switch parser instead.
+| Pad mode (EvoFox combo) | Presents as | Bluepad32 result |
+|---|---|---|
+| `Y` + `Home` **Switch** | "Switch Pro", vid/pid **057E:2009**, model 38 | **works, use this** |
+| `X` + `Home` Android/iOS MFI | "XBox One", vid/pid **045E:02E0**, model 32 | **dead** — see below |
+| `A` + `Home` Android HID | "EvoFox One S" (green LED) | untested, generic-HID parser |
+| `LB` + `Home` 2.4 GHz dongle | — | **cannot work**: USB device, the ESP32 has no USB host |
+| `Start` + `Select` | D-Input (red LED) | untested |
 
-**On the Pi this is likely moot** — Raspberry Pi OS pairs the pad with `bluetoothctl` and exposes it through
-`/dev/input/event*` (evdev), so `pi/` can read it directly with no Bluepad32 and no driver guessing. Prefer that route.
+**Why MFI mode is dead.** The pad claims vid/pid 045E:02E0 (a real Microsoft Xbox One S), so Bluepad32 loads its Xbox
+driver, which expects the Xbox BLE/GIP handshake. The clone speaks plain BT-Classic HID and never answers it, so it
+sends **one** all-zero report at connect and then nothing: `hasData=0` on every heartbeat for 90 s, 338 identical
+zero samples, `isGamepad=0`, plus `on_l2cap_data_packet: invalid cid: 0x0042, ignoring packet`. Zeros here mean *no
+reports at all*, not a bad bit mapping — Bluepad32 picks the Xbox parser by **name match**
+(`uni_hid_parser_xboxone_does_name_match`), and 4.1.0 is the newest core there is, so there is nothing to upgrade to.
+This is the grain of truth in the old "Xbox One S needs fw 5.x" note.
 
-`firmware/pad_test/` is the diagnostic, built with the **Bluepad32** core (not the standard one). It keeps its bonding
-keys, so the pad reconnects by itself; nothing else is driven, no motors or servos:
+**Trap that cost an hour: after changing the pad's mode you must wipe the bond.** Bluepad32 caches each bonded
+address's name and vid/pid next to its keys, so a re-paired pad comes back with its **old identity and old parser** —
+`Y`+`Home` still arrived as "XBox One" until the keys were cleared. `firmware/pad_test` has `#define WIPE_KEYS` for
+exactly this: set it to 1, flash, re-pair, then set it back to 0 so the pad reconnects by itself. (Note the address
+also shifts between modes: `98:B6:E7:…` in MFI, `98:B6:E9:…` in Switch.)
+
+**Design note for the firmware: L2/R2 are digital in Switch mode.** A real Pro Controller's ZL/ZR are buttons, so
+`brake()`/`throttle()` stay 0 — read **buttons bits 6 and 7** instead. Don't design an analog-trigger throttle.
+
+`firmware/pad_test/` is the diagnostic (Bluepad32 core, **not** the standard one; no motors or servos driven). It
+prints a line only when a value changes, plus a 1 Hz heartbeat carrying `hasData`/`everHadData`/`everMoved` — that
+flag is what separates "no reports arriving" from "reports arriving but mis-parsed":
 ```
-F:\Projects\thenar-bin\tools\arduino-cli\arduino-cli.exe compile --fqbn esp32-bluepad32:esp32:esp32 -u -p COM5 firmware/pad_test
+F:\Projects	henar-bin	oolsrduino-clirduino-cli.exe compile --fqbn esp32-bluepad32:esp32:esp32 -u -p COM5 firmware/pad_test
 ```
+`firmware/bt_inquiry/` is the raw BR/EDR scanner; it found the pad at COD `0x000508` (major 0x05 Peripheral, minor
+0x02 gamepad). COD decode: `major = (cod>>8)&0x1F`, `minor = (cod>>2)&0x3F`.
+
 Bluepad32 bit layout (`uni_gamepad.h`): dpad UP/DOWN/RIGHT/LEFT = bits 0–3 · buttons A,B,X,Y,L1,R1,L2,R2,ThumbL,ThumbR
 = bits 0–9 · misc SYSTEM,SELECT,START,CAPTURE = bits 0–3 · axes −512..511 · `brake()`/`throttle()` 0..1023.
 `enableBLEService()` is for a phone app to configure Bluepad32 — it is **not** gamepad BLE scanning.
-Neither `thenar_phone` nor `pi/` has any gamepad code yet.
+
+**Still to do:** neither `thenar_phone` nor `pi/` has any gamepad code. Using the pad on the ESP32 means building the
+whole robot firmware with the Bluepad32 core. **On the Pi it is simpler** — `bluetoothctl` pairs the pad and the
+kernel exposes it at `/dev/input/event*`, so `pi/` can read it with evdev, no Bluepad32 and no parser matching.
 
 ## Repo map
 | Path | Status | What |
@@ -166,6 +178,10 @@ Web Serial and gamepads).
   calibrator state was once recovered from Brave's LevelDB (`localhost:8790`) when the owner thought it was lost.
 - **"The S3 is BLE-only so classic-BT pads are impossible" was wrong for the board on COM5** — it is a classic ESP32
   and the EvoFox pairs fine (Gamepad section above). Run `esptool flash_id` before trusting a chip label.
+- A clone pad's **mode** decides which driver you get, and one mode can be unusable: in MFI mode the EvoFox claims
+  to be an Xbox pad and never streams; in Switch mode it just works. Change the mode before suspecting the code.
+- After changing a pad's mode, **wipe the bonding keys** — Bluepad32 caches name/vid/pid with the keys and otherwise
+  hands the pad back its old identity and old parser.
 - A pad with a flat battery still advertises, bonds and streams all-zero reports, then drops the link. Zeros alone do
   not prove a mapping bug — charge it, then re-test. (Here they turned out *not* to be the battery.)
 - The pad's 2.4 GHz **dongle can never reach the ESP32**: it is a USB device and the board has no USB host, only a
@@ -186,9 +202,8 @@ Web Serial and gamepads).
 3. Confirm 180°/270° labels and supply/horn fit for all new servos; test J6 pinion and rack fit, guide test plate D6.0–D6.3, actual open stroke and gripping without crushing. The old J2/J4/J6 jitter was on MG996R clones.
 4. Update `docs/WIRING.md`, and settle whether the robot is wired to a real S3 or to the classic ESP32 on COM5
    (GPIO 6-11 are unusable there, so the firmware's current pins cannot be right for that board).
-5. Gamepad: the EvoFox bonds to the classic ESP32 but all reports are zero because BTstack drops its packets
-   (wrong driver for vid/pid 045E:02E0 — see Gamepad above). Try the pad's other modes, or read it on the Pi with
-   evdev, which avoids the problem entirely.
+5. Gamepad **works** on the classic ESP32 in the pad's Switch mode (`Y`+`Home`) — see Gamepad above. What is left
+   is wiring it into a robot: Bluepad32 core for the whole ESP32 firmware, or evdev on the Pi (simpler).
 6. Port `mobile/` (or delete it) and Pad Check's robot link to the WebSocket protocol, if still wanted.
 7. Resync the SolidWorks model to tub v2; re-check arm vs kill switch clearance.
 8. COM5 currently runs `firmware/pad_test`, **not** the robot firmware — reflash `thenar_phone` if the ESP32 is used.
