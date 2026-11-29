@@ -31,11 +31,15 @@ An `esp32s3` build refuses to upload to it (*"This chip is ESP32, not ESP32-S3"*
 It therefore has **Bluetooth Classic (BR/EDR) as well as BLE** — see Gamepad below.
 
 On a classic ESP32 **GPIO 6–11 are wired to the internal SPI flash and cannot be used**, so the S3 pin list below is
-impossible on this board. Left as-is because it is unresolved: either the team has a second, real S3 board that the
-PCA9685 and MDD10A are wired to, or those pins were never actually confirmed. The classic-ESP32 layout in
-`docs/WIRING.md` (I²C 21/22, OE 13, drive 25/26/16/17) may be the live wiring rather than the stale one.
-**Ask before flashing the robot firmware to COM5.** The Pi is the way forward regardless, so this may not be worth
-chasing far.
+impossible on this board.
+
+**Confirmed on the real hardware (29 Nov 2026): the PCA9685 is on SDA GPIO 22 / SCL GPIO 21**, scanned with
+`firmware/i2c_find` — 0x40 answers, with 0x70 (the PCA9685 All-Call address) alongside it, and the 21/22 pairing the
+other way round finds nothing. Note this is **crossed** relative to `docs/WIRING.md`. OE is wired to GPIO 13 but has
+not been verified (it is an output, so it cannot be probed safely); with OE unconnected the breakout's pulldown
+leaves outputs enabled. These are saved in NVS "tw-armpins" (`pins 22 21 13` in `firmware/arm_calib`), which
+`thenar_phone` reads at boot, so the S3 defaults in the source are overridden at runtime rather than edited.
+The MDD10A pins are still unconfirmed.
 
 **ESP32-S3 pins (as the firmware has them):** PCA9685 SDA 8, SCL 9, OE 10 (confirmed) · MDD10A PWM1 4, DIR1 5,
 PWM2 6, DIR2 7 (**assumed — not yet confirmed by the team; verify before trusting wheel directions**) · battery sense
