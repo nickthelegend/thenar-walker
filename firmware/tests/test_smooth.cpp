@@ -44,21 +44,109 @@ int main() {
   report("fast limits",      run(1500, 2100, 800, 2500, 12000, 0.02f), 800, 2500, 12000);
 
   // the realistic case: a live target that moves, like a gamepad stick or a slider
-  printf("\nmoving target (gamepad-style): target ramps then reverses\n");
+  // This is the OLD way of driving a joint from a stick -- move a target, let step() chase it. It is
+  // kept because the lag it reports is the whole reason stepVel() exists; see "velocity mode" below.
+  printf("\nmoving target (chase a stick-moved target -- superseded by velocity mode)\n");
   tw::Smooth s; s.limits(V, A, J); s.reset(1500);
   float maxj = 0, maxa = 0, maxv = 0, prevA = 0, maxErr = 0;
   for (int i = 0; i < 300; i++) {
     float t = (i < 100) ? 1500 + i * 6.0f : (i < 200 ? 2100 - (i - 100) * 6.0f : 1500);
     prevA = s.acc;
+    float pp = s.pos;
     s.step(t, 0.02f);
+    const bool settled = (s.pos == t && s.vel == 0 && s.acc == 0 && pp != t);
     maxv = std::max(maxv, std::fabs(s.vel));
     maxa = std::max(maxa, std::fabs(s.acc));
-    maxj = std::max(maxj, std::fabs(s.acc - prevA) / 0.02f);
+    if (!settled) maxj = std::max(maxj, std::fabs(s.acc - prevA) / 0.02f);   // the arrival snap is not a move
     if (i > 20 && i < 95) maxErr = std::max(maxErr, std::fabs(t - s.pos));
   }
   printf("  peak v %.1f (limit %.0f) %s   peak a %.1f (limit %.0f) %s   peak j %.1f (limit %.0f) %s\n",
          maxv, V, maxv <= V*1.01f ? "ok":"BAD", maxa, A, maxa <= A*1.01f ? "ok":"BAD",
          maxj, J, maxj <= J*1.02f ? "ok":"BAD");
   printf("  lag while tracking a 300 us/s ramp: %.1f us (%.2f deg at 11 us/deg)\n", maxErr, maxErr/11.0f);
+
+  // ----------------------------------------------------------------- chatter at rest
+  // The buzz you hear from a digital servo that has "arrived" is the controller flipping its desired
+  // acceleration sign every frame. Count sign reversals over a long hold: it must be zero.
+  printf("\nchatter at rest (acceleration sign reversals while holding a fixed target)\n");
+  for (float lag : {0.0f, 0.04f}) {
+    tw::Smooth h; h.limits(V, A, J); h.alag = lag; h.reset(1500);
+    for (int i = 0; i < 100; i++) h.step(1700, 0.02f);     // get there first
+    int rev = 0, moved = 0; float last = 0, amp = 0;
+    for (int i = 0; i < 400; i++) {
+      h.step(1700, 0.02f);
+      if (h.acc * last < 0) rev++;
+      if (h.acc != 0) last = h.acc;
+      if (h.vel != 0) moved++;
+      amp = std::max(amp, std::fabs(h.pos - 1700));
+    }
+    printf("  alag %.2fs -> %3d reversals, %3d/400 ticks moving, wobble %.4f us   %s\n", lag, rev, moved, amp,
+           rev == 0 ? "quiet" : "BUZZES");
+  }
+
+  // ----------------------------------------------------------------- stick conditioning
+  printf("\nstick conditioning (deadzone 0.12, expo 0.55, tau 0.07s; axis full scale 512)\n");
+  tw::Stick st;
+  printf("  shape:  centre %.3f   +6 counts %.3f   half %.3f   full %.3f   full- %.3f\n",
+         st.shape(0, 512), st.shape(6, 512), st.shape(256, 512), st.shape(512, 512), st.shape(-512, 512));
+  if (st.shape(6, 512) != 0) printf("  BAD: resting jitter leaks through the deadzone\n");
+  if (std::fabs(st.shape(512, 512) - 1.0f) > 1e-5f) printf("  BAD: full travel does not reach 1.0\n");
+  // a 4-count staircase, as a real pad reports a slow stick movement
+  float prev = 0, maxJump = 0;
+  for (int i = 0; i < 120; i++) {
+    float raw = (float)((i / 2) * 4);                     // steps of 4 counts, every other tick
+    if (raw > 512) raw = 512;
+    float o = st.step(raw, 512, 0.02f);
+    maxJump = std::max(maxJump, std::fabs(o - prev));
+    prev = o;
+  }
+  printf("  staircase input -> biggest single-tick output jump %.4f (%.1f%% of full travel)  %s\n",
+         maxJump, maxJump * 100, maxJump < 0.05f ? "smooth" : "STEPPY");
+  st.reset();
+  int n0 = 0;
+  for (int i = 0; i < 40; i++) if (st.step(0, 512, 0.02f) == 0) n0++;
+  printf("  released stick reaches exact zero: %s\n", n0 == 40 ? "yes" : "NO -- it would creep");
+
+  // ----------------------------------------------------------------- velocity mode (the gamepad path)
+  // What matters here is NOT settling time, it is (a) that the joint runs at the speed asked for with
+  // no standing lag, (b) that start and stop are still jerk-limited, and (c) that it eases into its
+  // end stops rather than slamming into them.
+  printf("\nvelocity mode: stick full over for 1s, released, then full over the other way\n");
+  {
+    tw::Smooth s2; s2.limits(V, A, J); s2.reset(1500);
+    float mj = 0, ma = 0, mv = 0, pA = 0, steady = 0;
+    int t_reach = -1;
+    for (int i = 0; i < 200; i++) {
+      float vc = (i < 50) ? V : (i < 75 ? 0.0f : (i < 125 ? -V : 0.0f));
+      pA = s2.acc;
+      s2.stepVel(vc, 0.02f, 500, 2500);
+      mv = std::max(mv, std::fabs(s2.vel));
+      ma = std::max(ma, std::fabs(s2.acc));
+      mj = std::max(mj, std::fabs(s2.acc - pA) / 0.02f);
+      if (i >= 40 && i < 50) steady = std::fabs(s2.vel);          // speed late in the hold
+      if (t_reach < 0 && i < 50 && std::fabs(s2.vel) >= V * 0.99f) t_reach = i;
+    }
+    printf("  peak v %.1f/%-4.0f %s   peak a %.1f/%-4.0f %s   peak j %.1f/%-5.0f %s\n",
+           mv, V, mv <= V * 1.01f ? "ok" : "BAD", ma, A, ma <= A * 1.01f ? "ok" : "BAD",
+           mj, J, mj <= J * 1.02f ? "ok" : "BAD");
+    printf("  standing lag: holds %.1f us/s of the %.0f us/s commanded -> %s\n", steady, V,
+           steady >= V * 0.999f ? "none (exact)" : "SLOW");
+    printf("  reaches full speed in %.2fs of S-curve ramp (that ramp IS the smoothness)\n", t_reach * 0.02f);
+  }
+  printf("\nvelocity mode: stick held hard into the end stop\n");
+  {
+    tw::Smooth s3; s3.limits(V, A, J); s3.reset(2400);
+    float worst = 0, vAtStop = 0;
+    for (int i = 0; i < 200; i++) {
+      s3.stepVel(V, 0.02f, 500, 2500);
+      worst = std::max(worst, s3.pos - 2500.0f);
+      if (std::fabs(2500 - s3.pos) < 1.0f && vAtStop == 0) vAtStop = std::fabs(s3.vel);
+    }
+    printf("  overshoot past the stop %.4f us %s   arrival speed %.1f us/s (%.0f%% of max) %s\n", worst,
+           worst <= 0.0f ? "(none)" : "OVER", vAtStop, 100 * vAtStop / V,
+           vAtStop < V * 0.25f ? "eased in" : "SLAMMED");
+    printf("  parked at %.2f us, v %.3f, a %.3f  %s\n", s3.pos, s3.vel, s3.acc,
+           (s3.vel == 0 && s3.acc == 0) ? "quiet" : "still twitching");
+  }
   return 0;
 }
