@@ -135,15 +135,37 @@ Bluepad32 bit layout (`uni_gamepad.h`): dpad UP/DOWN/RIGHT/LEFT = bits 0–3 · 
 = bits 0–9 · misc SYSTEM,SELECT,START,CAPTURE = bits 0–3 · axes −512..511 · `brake()`/`throttle()` 0..1023.
 `enableBLEService()` is for a phone app to configure Bluepad32 — it is **not** gamepad BLE scanning.
 
-**Still to do:** neither `thenar_phone` nor `pi/` has any gamepad code. Using the pad on the ESP32 means building the
-whole robot firmware with the Bluepad32 core. **On the Pi it is simpler** — `bluetoothctl` pairs the pad and the
-kernel exposes it at `/dev/input/event*`, so `pi/` can read it with evdev, no Bluepad32 and no parser matching.
+**`firmware/thenar_pad/` is the gamepad robot firmware** (Bluepad32 core; 30 Nov 2026). It drives the six PCA9685
+joints from the calibration in NVS and the MDD10A from the same pad. `−` (SELECT) toggles ARM ↔ DRIVE; in ARM mode
+left stick = J1 pan / J2 shoulder, right stick = J4 wrist flex / J3 elbow, d-pad ←→ = J5 roll; in DRIVE mode the left
+stick is throttle/turn. L1/R1 are the gripper in **both** modes, d-pad ↑↓ picks precise/normal/fast, X = arm ON/limp,
+B = STOP (latches until the sticks are seen centred), A = home to base. **Kept free for the rover: `Y`, `+`, `Home`,
+ThumbL, ThumbR, L2, R2, and the right stick in DRIVE mode.** Wheels are **disabled until `drive on`** because the
+MDD10A pins are still unconfirmed; `drvpins` sets them and refuses flash pins, input-only pins, and the arm's I2C
+pins. `watch` prints the conditioned inputs and the commands they produce while driving nothing — use it to check the
+mapping before anything is energised. Serial also has `show arm home stop speed pins wipe`.
+
+**Smooth arm motion: command velocity, not a moving target.** The obvious design — move a target at the stick's rate
+and let the S-curve chase it — puts two lags in series: `firmware/tests/test_smooth.cpp` measures **100 µs ≈ 9° of
+standing lag** behind the stick, plus coasting after release. `tw::Smooth::stepVel(vcmd, dt, lo, hi)` takes the
+velocity instead, so the S-curve shapes only the start and stop. Measured: zero standing lag, v/a/j limits all hold,
+and a joint held into its end stop arrives at 0 % of max speed with no overshoot (the commanded speed is capped by
+`brakeV()` of the remaining room). Supporting pieces: per-joint limits (J2 shoulder slowest — it fights gravity with
+the whole arm on it; J5 roll fastest), `tw::Stick` deadzone/expo/one-pole filtering so the pad's ~4-count steps never
+reach a servo, a **fixed** timestep (a `millis()` loop hands out 20-or-21 ms and ripples the integrator), and a lag on
+desired acceleration so the controller cannot flip sign every frame. Run the tests with
+`firmware/tests/run_tests.ps1`'s compiler on `test_smooth.cpp`.
+
+**On the Pi it would be simpler still** — `bluetoothctl` pairs the pad and the kernel exposes it at
+`/dev/input/event*`, so `pi/` can read it with evdev, no Bluepad32 and no parser matching. `pi/` has no gamepad code
+yet; `thenar_phone` has none either (it is the standard core, not Bluepad32).
 
 ## Repo map
 | Path | Status | What |
 |---|---|---|
 | `pi/` | **active** | Raspberry Pi runtime `thenar_pi` (robot rules, server, camera, calibration record, brain channel, AP setup, systemd unit), 38 tests collected |
 | `firmware/thenar_phone/` | **active** | phone control firmware for the ESP32-S3 (above) |
+| `firmware/thenar_pad/` | **active** | gamepad control of the arm + rover (Bluepad32 core; velocity-mode smoothing, buttons spared for the rover) |
 | `firmware/pad_test/`, `firmware/bt_inquiry/` | active | BT-Classic gamepad diagnostics (Bluepad32 live dump; raw inquiry with Class-of-Device decoding) |
 | `firmware/tools/mon.py`, `mon2.py` | active | log COM5 without resetting the board / with a reset first |
 | `docs/calibrator/` | **active** | Web Serial arm calibrator (two-reference method, safe ends, Save to robot) |
@@ -206,8 +228,15 @@ Web Serial and gamepads).
 3. Confirm 180°/270° labels and supply/horn fit for all new servos; test J6 pinion and rack fit, guide test plate D6.0–D6.3, actual open stroke and gripping without crushing. The old J2/J4/J6 jitter was on MG996R clones.
 4. Update `docs/WIRING.md`, and settle whether the robot is wired to a real S3 or to the classic ESP32 on COM5
    (GPIO 6-11 are unusable there, so the firmware's current pins cannot be right for that board).
-5. Gamepad **works** on the classic ESP32 in the pad's Switch mode (`Y`+`Home`) — see Gamepad above. What is left
-   is wiring it into a robot: Bluepad32 core for the whole ESP32 firmware, or evdev on the Pi (simpler).
+5. Gamepad **works** and is wired into `firmware/thenar_pad` (above). Still untested on real servos: the arm has
+   never been driven from the pad. **All six joints are calibrated and saved**, but J1–J4 were recorded with min/max
+   at the absolute 500/2500 µs rails rather than mechanical safe ends (J5 527.6–2168.8 and J6 1411.2–2000 look
+   measured) — holding a stick over will stall those four against their stops, so pull a margin in before driving.
 6. Port `mobile/` (or delete it) and Pad Check's robot link to the WebSocket protocol, if still wanted.
 7. Resync the SolidWorks model to tub v2; re-check arm vs kill switch clearance.
-8. COM5 currently runs `firmware/pad_test`, **not** the robot firmware — reflash `thenar_phone` if the ESP32 is used.
+8. COM5 currently runs `firmware/thenar_pad` — reflash `thenar_phone` if the phone link is wanted instead.
+9. **The board went silent after the thenar_pad flash of 30 Nov 2026**: the CP210x still enumerates on COM5 and the
+   port opens, but the ESP32 answers nothing, not even `esptool flash_id` in bootloader mode ("No serial data
+   received"). The bridge runs off USB 5 V while the chip runs off the board's 3V3, so that pattern points at the
+   chip's power or EN, not at the firmware (which had just run for ~40 s with the pad connected). Check the kill
+   switch, the 3V3/EN wiring and the servo supply before reflashing.
