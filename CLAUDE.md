@@ -18,16 +18,28 @@ arm stops, gripper keeps holding, stays disabled until a new valid command · ha
 | Drive motors | 4 × local **370 plastic-gearbox** motors: gearbox Ø37.5 × 20, M8 × 13 collar + 13 mm nut through the tub wall, Ø6 shaft with cross-hole, 22 mm long. Passed the 750 ml bottle @ 7 cm lift test. Clearance 51.25 mm at the gearbox bottom, 57 mm at the tub floor (shaft = wheel radius = 70 mm) |
 | Motor driver | **Cytron MDD10A** Rev2, sign-magnitude PWM + DIR, 20 kHz. Ch1 = both left motors in parallel, ch2 = both right |
 | Arm | 6 × 25 kg·cm digital positional PWM servos (DS3225-class, 180°/270° unknown) on a **PCA9685** (0x40, 50 Hz, OE active-low). Channels: 0 base pan, 1 shoulder lift, 2 elbow, 3 wrist flex, 4 wrist roll, 5 [Robonine parallel rack-and-pinion gripper](https://github.com/roboninecom/SO-ARM100-101-102-Parallel-Gripper/blob/main/docs/specifications.md) (= J1..J6). The pinion's STS3215 disc fit on the DS3225 horn is untested. |
-| Brain | **Raspberry Pi** (moving from the ESP32-S3, Oct 26): `pi/` runs the same protocol and rules in Python and adds a camera for the Hasami brain. The **ESP32-S3** build (CP210x, COM5 on the owner's PC) still works and stays in `firmware/` |
+| Brain | **Raspberry Pi** (moving from the ESP32, Oct 26): `pi/` runs the same protocol and rules in Python and adds a camera for the Hasami brain. The ESP32 build stays in `firmware/` — but the board on COM5 is a **classic ESP32, not an S3** (see below) |
 | Kill switch | KCD4 rocker (`cad/tools/make_kill_switch.py`), cuts all power |
 
 **Raspberry Pi pins (BCM, planned — confirm on the real wiring):** PCA9685 on I2C-1 (SDA GPIO2, SCL GPIO3), OE GPIO17 ·
 MDD10A PWM1 GPIO12, PWM2 GPIO13 (hardware PWM, 20 kHz, `dtoverlay=pwm-2chan`), DIR1 GPIO5, DIR2 GPIO6 · LED GPIO27 ·
 battery sense needs an ADS1115 (0x48), optional. Full table: `docs/WIRING_PI.md`. The Pi needs its own 5 V 5 A buck.
 
-**ESP32-S3 pins:** PCA9685 SDA 8, SCL 9, OE 10 (confirmed) · MDD10A PWM1 4, DIR1 5, PWM2 6, DIR2 7 (**assumed — not yet
-confirmed by the team; verify before trusting wheel directions**) · battery sense GPIO1 (100k/27k) · LED 2.
-`docs/WIRING.md` still shows the old classic-ESP32 pins (21/22/13, 25/26/16/17) — it is out of date for the S3.
+**The board on COM5 is a classic ESP32, not an S3 (checked 29 Nov 2026).** `esptool flash_id` says
+**ESP32-D0WD-V3**, rev v3.1, 4 MB flash, MAC `3c:8a:1f:af:1e:1c`, features "Wi-Fi, BT, Dual Core + LP Core, 240 MHz".
+An `esp32s3` build refuses to upload to it (*"This chip is ESP32, not ESP32-S3"*); correct FQBN `esp32:esp32:esp32`.
+It therefore has **Bluetooth Classic (BR/EDR) as well as BLE** — see Gamepad below.
+
+On a classic ESP32 **GPIO 6–11 are wired to the internal SPI flash and cannot be used**, so the S3 pin list below is
+impossible on this board. Left as-is because it is unresolved: either the team has a second, real S3 board that the
+PCA9685 and MDD10A are wired to, or those pins were never actually confirmed. The classic-ESP32 layout in
+`docs/WIRING.md` (I²C 21/22, OE 13, drive 25/26/16/17) may be the live wiring rather than the stale one.
+**Ask before flashing the robot firmware to COM5.** The Pi is the way forward regardless, so this may not be worth
+chasing far.
+
+**ESP32-S3 pins (as the firmware has them):** PCA9685 SDA 8, SCL 9, OE 10 (confirmed) · MDD10A PWM1 4, DIR1 5,
+PWM2 6, DIR2 7 (**assumed — not yet confirmed by the team; verify before trusting wheel directions**) · battery sense
+GPIO1 (100k/27k) · LED 2. `docs/WIRING.md` shows classic-ESP32 pins (21/22/13, 25/26/16/17).
 
 **Historical MG996R rotary calibration only** (saved in the ESP32's NVS `tw-armcal` and in `firmware/thenar_walker_bot/calibration.h`; invalid for the current Pi arm):
 pulse_us = zero + q_deg · us_per_deg · sign, clamped to the safe ends.
@@ -73,11 +85,51 @@ F:\Projects\thenar-bin\tools\arduino-cli\arduino-cli.exe compile --fqbn esp32:es
 Secrets: `firmware/libraries/ThenarLink/src/team_config.h` (Wi-Fi password + link key) is git-ignored — make it with
 `python firmware/tools/new_key.py "Thenar Walker" <password>`. Never commit it or paste the password into tracked files.
 
+## Gamepad (Bluetooth Classic — reopened 29 Nov 2026)
+Because the COM5 board is a classic ESP32, a BT-Classic pad *is* reachable, and **Bluepad32 4.1.0 runs on it**
+(`esp32-bluepad32:esp32:esp32`, `BTstack up and running at 3C:8A:1F:AF:1E:1E`). A raw inquiry found the owner's
+**EvoFox One S** at `98:b6:e7:2d:59:33`, name "Xbox Wireless Controller" (the clone copies the Xbox identity),
+COD `0x000508` → major 0x05 Peripheral / minor 0x02 **gamepad**. It bonds, holds the link and streams reports.
+COD decode: `major = (cod>>8)&0x1F`, `minor = (cod>>2)&0x3F`.
+
+**Open problem: every report is zero — and the cause is known.** Captures with the pad charged and the link stable
+gave 210 then 338 consecutive samples of `L(0,0) R(0,0) btn 0x0000 dpad 0x00 misc 0x00 L2 0 R2 0`, never once moving.
+The connect banner and the BTstack log say why:
+```
+*** CONNECTED: "XBox One"  addr 98:B6:E7:2D:59:33  vid/pid 045E:02E0  gamepad=0
+on_l2cap_data_packet: invalid cid: 0x0042, ignoring packet
+```
+- vid/pid **045E:02E0** is Microsoft's **Xbox One S** controller, so Bluepad32 matches it and loads its Xbox One
+  driver, which expects the Xbox **BLE/GIP** protocol. The clone actually speaks plain **BT-Classic HID**.
+- `invalid cid: 0x0042, ignoring packet` — the pad's reports *do* arrive, on an L2CAP channel that driver never
+  opened, so **BTstack discards them**. Zeros are dropped packets, not a bad bit mapping.
+- `gamepad=0` at connect: `isGamepad()` was false when the banner printed (it turns true later).
+
+This is the grain of truth in the old "Xbox One S needs fw 5.x" note. Fixing it inside Bluepad32 means overriding the
+vid/pid→parser match, and the Arduino core ships precompiled, so it is not a quick patch. **Worth trying first:** the
+pad's other modes (on these clones, hold Home + A / B / X / Y for Android / iOS / PC / Switch) — a different vid/pid
+makes Bluepad32 load the generic-HID or Switch parser instead.
+
+**On the Pi this is likely moot** — Raspberry Pi OS pairs the pad with `bluetoothctl` and exposes it through
+`/dev/input/event*` (evdev), so `pi/` can read it directly with no Bluepad32 and no driver guessing. Prefer that route.
+
+`firmware/pad_test/` is the diagnostic, built with the **Bluepad32** core (not the standard one). It keeps its bonding
+keys, so the pad reconnects by itself; nothing else is driven, no motors or servos:
+```
+F:\Projects\thenar-bin\tools\arduino-cli\arduino-cli.exe compile --fqbn esp32-bluepad32:esp32:esp32 -u -p COM5 firmware/pad_test
+```
+Bluepad32 bit layout (`uni_gamepad.h`): dpad UP/DOWN/RIGHT/LEFT = bits 0–3 · buttons A,B,X,Y,L1,R1,L2,R2,ThumbL,ThumbR
+= bits 0–9 · misc SYSTEM,SELECT,START,CAPTURE = bits 0–3 · axes −512..511 · `brake()`/`throttle()` 0..1023.
+`enableBLEService()` is for a phone app to configure Bluepad32 — it is **not** gamepad BLE scanning.
+Neither `thenar_phone` nor `pi/` has any gamepad code yet.
+
 ## Repo map
 | Path | Status | What |
 |---|---|---|
 | `pi/` | **active** | Raspberry Pi runtime `thenar_pi` (robot rules, server, camera, calibration record, brain channel, AP setup, systemd unit), 38 tests collected |
 | `firmware/thenar_phone/` | **active** | phone control firmware for the ESP32-S3 (above) |
+| `firmware/pad_test/`, `firmware/bt_inquiry/` | active | BT-Classic gamepad diagnostics (Bluepad32 live dump; raw inquiry with Class-of-Device decoding) |
+| `firmware/tools/mon.py`, `mon2.py` | active | log COM5 without resetting the board / with a reset first |
 | `docs/calibrator/` | **active** | Web Serial arm calibrator (two-reference method, safe ends, Save to robot) |
 | `firmware/libraries/ThenarLink/` | active | shared headers: `tw_armcal.h` (NVS calibration record, CRC, validation), `tw_robot.h` (drive mixing constants, failsafe state machine), `tw_link.h`/`tw_sha256.h` (HMAC UDP link) |
 | `firmware/arm_calibration/` | superseded | standalone calibration bridge (thenar_phone now speaks the same protocol) |
@@ -92,7 +144,7 @@ Secrets: `firmware/libraries/ThenarLink/src/team_config.h` (Wi-Fi password + lin
 | `docs/` | mixed | BOM, ASSEMBLY, DESIGN, VERIFICATION, build book PDF; `WIRING_PI.md` is the Pi wiring; WIRING is out of date (classic ESP32 pins) |
 
 ## Owner's machine (Windows 11)
-arduino-cli + cores `esp32:esp32` 3.3.10 (and unused `esp32-bluepad32` 4.1.0) · JDK 17 in
+arduino-cli + cores `esp32:esp32` 3.3.10 (plus `esp32-bluepad32` 4.1.0, now in use for the gamepad) · JDK 17 in
 `F:\Projects\thenar-bin\tools\jdk17` · Android SDK in `%LOCALAPPDATA%\Android\Sdk` · Python 3.13 with trimesh,
 manifold3d, mujoco, pyserial, cryptography · SolidWorks 2026 (the owner keeps other projects open, e.g. THENAR_Hexapod —
 never close or kill it; close only our own docs with `cad/tools/close_mine.py`) · browser: Brave (use Chrome/Edge for
@@ -112,8 +164,15 @@ Web Serial and gamepads).
   editor tool, not shell heredocs. Windows "Restrictions" policy blocks `.bat` launchers: give `python ...` commands.
 - Flashing keeps NVS (calibration survives). Browser localStorage is per origin **including the port** — the
   calibrator state was once recovered from Brave's LevelDB (`localhost:8790`) when the owner thought it was lost.
-- ESP32-S3 has BLE only: Bluepad32 can't pair classic-BT pads (EvoFox, most clones; Xbox One S needs fw 5.x).
-  That is why control is phone-only now.
+- **"The S3 is BLE-only so classic-BT pads are impossible" was wrong for the board on COM5** — it is a classic ESP32
+  and the EvoFox pairs fine (Gamepad section above). Run `esptool flash_id` before trusting a chip label.
+- A pad with a flat battery still advertises, bonds and streams all-zero reports, then drops the link. Zeros alone do
+  not prove a mapping bug — charge it, then re-test. (Here they turned out *not* to be the battery.)
+- The pad's 2.4 GHz **dongle can never reach the ESP32**: it is a USB device and the board has no USB host, only a
+  CP210x serial chip. Don't chase it.
+- A pad holds **one** link at a time. Bonded to the phone or laptop, it steals itself back — "forget" it there first.
+- `BluetoothSerial` does **not** hang the classic ESP32: it prints its banner then goes quiet because `discover()`
+  blocks for 10 s a round. That inquiry is what found the pad. Let a round finish before calling it dead.
 - Text "seen from outside" a wall: check reading direction with a camera projection; logos shipped mirrored once.
 - Bambu Studio CLI exit −64 = parts in the P1S front-left exclusion zone (keep x ≥ 20). Don't promise print times
   without slicing; more walls made a Creality print slower.
@@ -125,6 +184,11 @@ Web Serial and gamepads).
    calibrate all six new servos (never `seed-known` for the parallel gripper), wheels off the ground, then the phone. Confirm the Pi model and the camera.
 2. Confirm the MDD10A pins and wheel directions on the real robot (wheels off the ground).
 3. Confirm 180°/270° labels and supply/horn fit for all new servos; test J6 pinion and rack fit, guide test plate D6.0–D6.3, actual open stroke and gripping without crushing. The old J2/J4/J6 jitter was on MG996R clones.
-4. Update `docs/WIRING.md` to the ESP32-S3 pins.
-5. Port `mobile/` (or delete it) and Pad Check's robot link to the WebSocket protocol, if still wanted.
-6. Resync the SolidWorks model to tub v2; re-check arm vs kill switch clearance.
+4. Update `docs/WIRING.md`, and settle whether the robot is wired to a real S3 or to the classic ESP32 on COM5
+   (GPIO 6-11 are unusable there, so the firmware's current pins cannot be right for that board).
+5. Gamepad: the EvoFox bonds to the classic ESP32 but all reports are zero because BTstack drops its packets
+   (wrong driver for vid/pid 045E:02E0 — see Gamepad above). Try the pad's other modes, or read it on the Pi with
+   evdev, which avoids the problem entirely.
+6. Port `mobile/` (or delete it) and Pad Check's robot link to the WebSocket protocol, if still wanted.
+7. Resync the SolidWorks model to tub v2; re-check arm vs kill switch clearance.
+8. COM5 currently runs `firmware/pad_test`, **not** the robot firmware — reflash `thenar_phone` if the ESP32 is used.
