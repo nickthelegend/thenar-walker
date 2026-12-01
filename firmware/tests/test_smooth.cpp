@@ -133,6 +133,58 @@ int main() {
            steady >= V * 0.999f ? "none (exact)" : "SLOW");
     printf("  reaches full speed in %.2fs of S-curve ramp (that ramp IS the smoothness)\n", t_reach * 0.02f);
   }
+  // THE CASE THAT WAS MISSED. Releasing the stick in mid-air, through the real input path (tw::Stick
+  // filter -> stepVel -> 12-bit PCA count). The first stepVel() passed every check above and still
+  // swung +-15 us at ~1.1 Hz forever after release, because nothing here looked at the stop itself.
+  // A joint at rest must not rock. Judged on what the SERVO receives -- the 12-bit PCA9685 count, 4.88 us
+  // a step -- because a float wobble smaller than one count never reaches the servo at all. Also run
+  // with joints started near the end stop, so a release while braking into a limit is covered.
+  printf("\nvelocity mode: stick released in mid-air (all joints x presets x hold times x deflections x start)\n");
+  {
+    const float lim[6][3] = {{480,1300,6000},{400,1000,4500},{480,1300,6000},{600,1800,9000},{700,2200,11000},{500,1500,7000}};
+    const float pre[3] = {0.45f, 1.0f, 1.7f};
+    const float holds[4] = {0.1f, 0.4f, 1.0f, 2.0f}, defls[2] = {0.3f, 1.0f}, starts[2] = {1500, 2300};
+    int bad = 0, cases = 0, settleTicks = 0; float worstTail = 0, worstJ = 0, worstArrive = 0, worstSnapStep = 0;
+    for (int p = 0; p < 3; p++) for (int jn = 0; jn < 6; jn++) for (float hold : holds) for (float defl : defls)
+    for (float start : starts) {
+      cases++;
+      tw::Smooth sv; sv.limits(lim[jn][0]*pre[p], lim[jn][1]*pre[p], lim[jn][2]*pre[p]); sv.reset(start);
+      tw::Stick st2;
+      const int tRel = (int)(hold * 50);
+      int lastCnt = (int)lroundf(start * 4096.0f * 50 / 1e6f), lastChange = tRel, rev = 0, dir = 0;
+      for (int i = 0; i < 500; i++) {
+        float c = st2.step(i < tRel ? defl * 512 : 0, 512, 0.02f);
+        const float pA = sv.acc, pV = sv.vel, pP = sv.pos;
+        sv.stepVel(c * sv.vmax, 0.02f, 500, 2500);
+        // the arrival snap -- crawl -> exactly stopped -- is judged by how far it moves the pulse, not as jerk
+        const bool settle = (sv.vel == 0 && sv.acc == 0 && pV != 0 && std::fabs(pV) <= sv.vmax * 0.06f);
+        if (settle) { settleTicks++; worstSnapStep = std::max(worstSnapStep, std::fabs(sv.pos - pP - pV * 0.02f)); }
+        else worstJ = std::max(worstJ, std::fabs(sv.acc - pA) / 0.02f / sv.jmax);
+        if (sv.pos >= 2500.0f && pP < 2500.0f) worstArrive = std::max(worstArrive, std::fabs(pV) / sv.vmax);
+        int cnt = (int)lroundf(sv.pos * 4096.0f * 50 / 1e6f);
+        if (cnt != lastCnt) {
+          int d = (cnt > lastCnt) ? 1 : -1;
+          if (i > tRel) { lastChange = i; if (dir && d != dir) rev++; }
+          dir = d;
+        }
+        lastCnt = cnt;
+      }
+      float tail = (lastChange - tRel) * 0.02f;
+      worstTail = std::max(worstTail, tail);
+      if (rev || tail > 1.5f) {
+        bad++;
+        printf("  BAD preset %d J%d start %.0f hold %.1fs defl %.1f: pulse reversed %d times, still changing %.2fs after release\n",
+               p, jn + 1, start, hold, defl, rev, tail);
+      }
+    }
+    printf("  %d/%d cases: pulse count reverses after release %s\n", bad, cases, bad ? "BAD" : "(none -- dead still)");
+    printf("  latest pulse change %.2fs after release   peak jerk while moving %.2fx limit %s\n", worstTail, worstJ,
+           worstJ <= 1.02f ? "ok" : "BAD");
+    printf("  end stop reached at <= %.0f%% of max speed %s   final settle moves the pulse <= %.2f us (%s one 4.88 us count)\n",
+           worstArrive * 100, worstArrive <= 0.06f ? "(eased in)" : "SLAMMED", worstSnapStep,
+           worstSnapStep < 4.88f ? "under" : "OVER");
+  }
+
   printf("\nvelocity mode: stick held hard into the end stop\n");
   {
     tw::Smooth s3; s3.limits(V, A, J); s3.reset(2400);

@@ -148,13 +148,33 @@ mapping before anything is energised. Serial also has `show arm home stop speed 
 **Smooth arm motion: command velocity, not a moving target.** The obvious design — move a target at the stick's rate
 and let the S-curve chase it — puts two lags in series: `firmware/tests/test_smooth.cpp` measures **100 µs ≈ 9° of
 standing lag** behind the stick, plus coasting after release. `tw::Smooth::stepVel(vcmd, dt, lo, hi)` takes the
-velocity instead, so the S-curve shapes only the start and stop. Measured: zero standing lag, v/a/j limits all hold,
-and a joint held into its end stop arrives at 0 % of max speed with no overshoot (the commanded speed is capped by
-`brakeV()` of the remaining room). Supporting pieces: per-joint limits (J2 shoulder slowest — it fights gravity with
-the whole arm on it; J5 roll fastest), `tw::Stick` deadzone/expo/one-pole filtering so the pad's ~4-count steps never
-reach a servo, a **fixed** timestep (a `millis()` loop hands out 20-or-21 ms and ripples the integrator), and a lag on
-desired acceleration so the controller cannot flip sign every frame. Run the tests with
-`firmware/tests/run_tests.ps1`'s compiler on `test_smooth.cpp`.
+velocity instead, so the S-curve shapes only the start and stop. Supporting pieces: per-joint limits (J2 shoulder
+slowest — it fights gravity with the whole arm on it; J5 roll fastest), `tw::Stick` deadzone/expo/one-pole filtering so
+the pad's ~4-count steps never reach a servo, and a **fixed** timestep (a `millis()` loop hands out 20-or-21 ms and
+ripples the integrator). Run the tests with `firmware/tests/run_tests.ps1`'s compiler on `test_smooth.cpp`.
+
+**The arm rocked at ~1 Hz after the stick was released (owner's video, 1 Dec 2026) — that was this code, fixed
+2 Dec.** The first `stepVel()` stopped with `ades = (vcmd − vel)/dt` ("kill the speed error in one tick"); under a
+jerk limit acceleration can't turn round that fast, so every stop overshot through zero speed and corrected back,
+forever: a ±15 µs (~1.3°) swing at ~1.1 Hz, matching J1 in the video. The stop now aims for the acceleration from
+which a jerk-limited ramp lands exactly: `a = √(2·j·|e|)`, judged one tick ahead. Lessons that each cost a round:
+- **Test the stop in mid-air, through the real input path, judged on the 12-bit PCA count.** Every earlier check
+  passed (limits held, end-stop arrival fine) because none looked at a release away from an end stop.
+- **Acceleration bleeding to zero at the jerk limit contributes `a·t/2` to speed and `a·t²/3` to position**, not
+  `a·t` and `a·t²/2`. The wrong form was in `step()` too and caused its old 3–8 µs overshoots; fixed, every position
+  move now overshoots 0.000 µs.
+- **The `alag` acceleration lag did nothing useful** (chatter at rest was zero with or without it) and delayed
+  braking into end stops; it defaults to 0 now.
+- **End stops: simulate, don't predict.** A speed cap alone, then a handover to `step()`, both let joints hit the stop
+  at 115–380 µs/s, because two different laws disagreed about what was stoppable. Now each tick runs the speed law on
+  a copy, runs the real stopping law forward to rest, and brakes instead if that ends past a limit — the same code
+  checks and then executes the stop, so they can't disagree. Result over 288 release cases (6 joints × 3 presets ×
+  4 hold times × 2 deflections × 2 start points): pulse never reverses, jerk ≤ 1.00× the limit, end stop reached at
+  ≤ 1 % of max speed.
+- `thenar_pad` now writes a PCA channel **only when its 12-bit count changes**, and `watch` prints `PULSE` lines for
+  every change: with the arm ON and hands off the pad it must print nothing, which separates firmware motion from a
+  servo hunting by itself. `show` lists pulse changes per joint. Also fixed: the pose was marked dirty every tick, so
+  NVS was rewritten every 3 s forever while the arm sat still.
 
 **On the Pi it would be simpler still** — `bluetoothctl` pairs the pad and the kernel exposes it at
 `/dev/input/event*`, so `pi/` can read it with evdev, no Bluepad32 and no parser matching. `pi/` has no gamepad code
@@ -239,4 +259,6 @@ Web Serial and gamepads).
    port opens, but the ESP32 answers nothing, not even `esptool flash_id` in bootloader mode ("No serial data
    received"). The bridge runs off USB 5 V while the chip runs off the board's 3V3, so that pattern points at the
    chip's power or EN, not at the firmware (which had just run for ~40 s with the pad connected). Check the kill
-   switch, the 3V3/EN wiring and the servo supply before reflashing.
+   switch, the 3V3/EN wiring and the servo supply before reflashing. **It happened again on 2 Dec**: the owner had
+   run the arm on 1 Dec, and the next upload failed the same way. The oscillation fix (above) is committed but **not
+   yet flashed**.

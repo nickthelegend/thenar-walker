@@ -33,15 +33,17 @@
 // overshoot stays under the PCA9685's own 4.88 us quantisation step (i.e. below what the hardware can
 // express), and the chatter count at rest is zero.
 #include <math.h>
+#include <stdint.h>
 
 namespace tw {
 
 struct Smooth {
   float pos = 0, vel = 0, acc = 0;
   float vmax = 120, amax = 400, jmax = 3000;   // speed, acceleration and jerk limits
-  // Lag on the DESIRED acceleration, in seconds. 0 restores the original (chattery) behaviour.
-  // ~2 ticks (0.04 s at 50 Hz) kills the buzz without measurably hurting overshoot.
-  float alag = 0.04f;
+  // Optional lag on the DESIRED acceleration of step(), in seconds. Default OFF: measured, it removed
+  // no chatter (there was none at rest either way) and it delays braking, which made joints run into
+  // their end stops. Kept only so the test can show that.
+  float alag = 0.0f;
   float ades_f = 0;                            // filtered desired acceleration (state for alag)
 
   void reset(float p) { pos = p; vel = 0; acc = 0; ades_f = 0; }
@@ -53,14 +55,16 @@ struct Smooth {
   // Fastest speed from which we can still stop within distance d, respecting both amax and jmax.
   // Two regimes: below amax^2/jmax the acceleration ramp is triangular (never reaches amax), above it
   // the ramp saturates and the profile is trapezoidal.
-  float brakeV(float d) const {
+  float brakeV(float d) const { return brakeVWith(d, amax, jmax); }
+
+  static float brakeVWith(float d, float a, float j) {
     d = fabsf(d);
-    if (d <= 0.0f || amax <= 0.0f || jmax <= 0.0f) return 0.0f;
-    const float vSwitch = amax * amax / jmax;
-    const float vTri = cbrtf(d * d * jmax);              // d = v*sqrt(v/j)  ->  v = cbrt(d^2 * j)
+    if (d <= 0.0f || a <= 0.0f || j <= 0.0f) return 0.0f;
+    const float vSwitch = a * a / j;
+    const float vTri = cbrtf(d * d * j);                 // d = v*sqrt(v/j)  ->  v = cbrt(d^2 * j)
     if (vTri <= vSwitch) return vTri;
-    const float b = vSwitch;                             // v^2 + b*v - 2*amax*d = 0
-    return 0.5f * (-b + sqrtf(b * b + 8.0f * amax * d));
+    const float b = vSwitch;                             // v^2 + b*v - 2*a*d = 0
+    return 0.5f * (-b + sqrtf(b * b + 8.0f * a * d));
   }
 
   // Advance one tick toward target and return the new position.
@@ -70,8 +74,8 @@ struct Smooth {
     // Braking must be judged from the state we will be in once the current acceleration has bled off,
     // which takes |acc|/jmax seconds. Judging it from the present state is what causes overshoot.
     const float ta = (jmax > 0) ? fabsf(acc) / jmax : 0.0f;
-    const float pPred = pos + vel * ta + 0.5f * acc * ta * ta;
-    const float vPred = vel + acc * ta;
+    const float pPred = pos + vel * ta + acc * ta * ta / 3.0f;   // acc ramps linearly to 0: integral is a*t^2/3
+    const float vPred = vel + 0.5f * acc * ta;                   // ...and its velocity integral is a*t/2
 
     const float d = target - pPred;
     float vdes = brakeV(d);
@@ -131,39 +135,99 @@ struct Smooth {
   // exactly the speed asked for, and the S-curve shaping now applies to the START and STOP of the
   // movement, which is the only place it was ever needed.
   //
-  // lo/hi are the joint's hard end stops. The commanded speed is capped by the speed we could still
-  // brake from before reaching them, so the joint EASES into its limit instead of slamming into it.
+  // lo/hi are the joint's hard end stops. A joint driven at one EASES into it: see "END STOPS" below.
   float stepVel(float vcmd, float dt, float lo, float hi) {
     if (dt <= 0) return pos;
     if (vcmd > vmax) vcmd = vmax;
     if (vcmd < -vmax) vcmd = -vmax;
 
-    // approach the end stops on the same jerk-limited braking curve as a position move
+    // END STOPS -- a guard that is exact by construction.
+    //
+    // History, because each simpler version failed a test: capping the commanded speed by brakeV(room)
+    // alone let a joint arrive at up to 380 us/s and be clamped to zero in one tick (8-9x the jerk
+    // limit). Handing over to step() near the stop fixed most of that but not all: step()'s braking
+    // judgement and the speed law disagreed about what was stoppable, so the joint either handed back
+    // mid-brake or was handed over a tick too late, and still hit the stop at 115-170 us/s.
+    //
+    // So no predictions or closed forms here at all. Each tick: run the speed law on a COPY, then run
+    // the real stopping law (velLaw with zero command) forward from that copy until it is at rest, and
+    // see where it ends. If that is past a limit, brake NOW instead. The stop that follows is the very
+    // one that was just simulated -- the same code, the same dt -- so it cannot disagree with the
+    // check. By induction the joint can always stop inside its limits, and it does so on the normal
+    // jerk-limited stop rather than a clamp.
+    Smooth cand = *this;
+    cand.velLaw(vcmd, dt, lo, hi);
+    if (cand.stopsInside(dt, lo, hi)) {
+      *this = cand;
+    } else {
+      velLaw(0.0f, dt, lo, hi);
+    }
+    return pos;
+  }
+
+  // Where would the stopping law leave this joint, and is that inside [lo, hi]? Bounded: a stop from
+  // full speed takes vmax/amax + amax/jmax seconds, well under a second at every limit used here.
+  bool stopsInside(float dt, float lo, float hi) const {
+    if (vel == 0 && acc == 0) return pos >= lo - 0.01f && pos <= hi + 0.01f;
+    Smooth b = *this;
+    for (int k = 0; k < 400 && (b.vel != 0 || b.acc != 0); k++) b.velLaw(0.0f, dt, -1e9f, 1e9f);
+    return b.pos >= lo - 0.01f && b.pos <= hi + 0.01f;
+  }
+
+  // The speed law proper: follow vcmd with jerk-limited acceleration, land on it exactly.
+  void velLaw(float vcmd, float dt, float lo, float hi) {
+    // Sitting on a stop and still pushed into it: stay put, do not creep against it.
+    if ((vcmd > 0 && pos >= hi) || (vcmd < 0 && pos <= lo)) vcmd = 0;
+
+    // Do not ask for more speed than the remaining room allows -- this keeps the approach gentle, so the
+    // end-stop guard in stepVel() rarely has to act, and never from full tilt.
     const float room = (vcmd > 0) ? (hi - pos) : (pos - lo);
-    const float cap = brakeV(room);
+    // Planned with HALF the acceleration and jerk, executed with the full limits: the cap falls as the
+    // joint closes in, and a law that can only follow it at the jerk limit falls behind a curve drawn
+    // at that same limit. Drawn at half, the speed law always has the spare capacity to stay on it.
+    const float cap = brakeVWith(room, 0.5f * amax, 0.5f * jmax);
     if (fabsf(vcmd) > cap) vcmd = (vcmd > 0) ? cap : -cap;
 
-    float ades = (vcmd - vel) / dt;
+    // THE STOP MUST BE JERK-AWARE. The first version asked for ades = (vcmd - vel) / dt, "kill the
+    // speed error in one tick". The jerk limit means acceleration cannot turn round that fast, so every
+    // stop overshot through zero speed and corrected back -- forever: a +-15 us (~1.3 deg) swing at
+    // ~1.1 Hz with the stick released, which is exactly the rocking seen on the real arm. Same mistake
+    // brakeV() fixes for position, one derivative down.
+    //
+    // The right target is the acceleration from which a jerk-limited ramp to zero acceleration removes
+    // exactly the remaining speed error:  a^2 / (2 j) = |e|   ->   a = sqrt(2 j |e|).
+    // Following that curve, acceleration and speed error reach zero together, so it lands without
+    // overshoot. (No lag filter here: lag is what turned the old law's overshoot into an oscillation.)
+    // Judged one tick ahead: the acceleration chosen now only acts from the next tick on, so measuring
+    // the error from the current speed reacts a tick late and dips through zero speed at the end.
+    const float e = vcmd - (vel + acc * dt);
+    float ades = sqrtf(2.0f * jmax * fabsf(e));
+    if (e < 0) ades = -ades;
     if (ades > amax) ades = amax;
     if (ades < -amax) ades = -amax;
-
-    if (alag > 0.0f) {
-      const float k = dt / (alag + dt);
-      ades_f += (ades - ades_f) * k;
-      ades = ades_f;
-    } else {
-      ades_f = ades;
-    }
+    ades_f = ades;
 
     const float dmax = jmax * dt;
+    const float accPrev = acc;
     float da = ades - acc;
     if (da > dmax) da = dmax;
     if (da < -dmax) da = -dmax;
     acc += da;
 
+    const float vPrev = vel;
     vel += acc * dt;
     if (vel > vmax) vel = vmax;
     if (vel < -vmax) vel = -vmax;
+
+    // Land exactly: if this tick carried the speed through the commanded value, or left it within one
+    // tick's worth of jerk of it, finish on it with zero acceleration. A discrete step can otherwise
+    // leave a residual that the curve above chases across zero by a hair. Only when the acceleration
+    // we are zeroing was itself within one tick's jerk -- so landing never breaks the jerk limit.
+    const bool crossed = (vPrev - vcmd) * (vel - vcmd) <= 0.0f;
+    if ((crossed || fabsf(vel - vcmd) < jmax * dt * dt) && fabsf(accPrev) <= dmax) {
+      vel = vcmd;
+      acc = 0;
+    }
 
     pos += vel * dt;
 
@@ -174,7 +238,6 @@ struct Smooth {
 
     // A released stick must come to a true stop, not creep by a microsecond a second.
     if (vcmd == 0 && fabsf(vel) < 0.75f && fabsf(acc) < 15.0f) { vel = 0; acc = 0; ades_f = 0; }
-    return pos;
   }
 };
 

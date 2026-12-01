@@ -139,11 +139,22 @@ bool pcaWrite(uint8_t r, uint8_t v) {
   return Wire.endTransmission() == 0;
 }
 
+// The 12-bit count last written to each channel. A channel is written ONLY when its count changes:
+// the PCA9685 keeps generating the same pulse on its own, so a joint at rest gets no I2C traffic at
+// all. That rules the ESP32 out as the cause of any movement at a standstill -- if a joint hunts
+// while `watch` shows no pulse change for it, the hunting is inside the servo (power, inertia,
+// backlash), not in this code.
+constexpr uint16_t CNT_NONE = 0xFFFF;
+uint16_t lastCnt[6] = {CNT_NONE, CNT_NONE, CNT_NONE, CNT_NONE, CNT_NONE, CNT_NONE};
+uint32_t cntChanges[6] = {0, 0, 0, 0, 0, 0};   // pulse changes per joint since boot, for `show`
+bool pulseChanged = false;                      // any joint's pulse changed this tick
+
 void pcaOffCh(int ch) {
   Wire.beginTransmission(PCA);
   Wire.write(uint8_t(6 + 4 * ch));
   Wire.write(0); Wire.write(0); Wire.write(0); Wire.write(0x10);   // LED_OFF_H bit4 = full off
   Wire.endTransmission();
+  lastCnt[ch] = CNT_NONE;          // so the next pulse is always written
 }
 
 void pcaPulse(int ch, float us) {
@@ -151,6 +162,9 @@ void pcaPulse(int ch, float us) {
   if (us > HARD_MAX) us = HARD_MAX;
   uint16_t cnt = (uint16_t)lroundf(us * 4096.0f * FRAME_HZ / 1000000.0f);
   if (cnt > 4095) cnt = 4095;
+  if (cnt == lastCnt[ch]) return;  // unchanged: the chip is already sending exactly this
+  if (lastCnt[ch] != CNT_NONE) { cntChanges[ch]++; pulseChanged = true; }
+  lastCnt[ch] = cnt;
   Wire.beginTransmission(PCA);
   Wire.write(uint8_t(6 + 4 * ch));
   Wire.write(0); Wire.write(0);
@@ -322,7 +336,27 @@ void stopEverything(const char *why) {
 }
 
 // ---------------------------------------------------------------- the control tick
+void controlTickInner();
+
 void controlTick() {
+  pulseChanged = false;
+  uint16_t cntBefore[6];
+  for (int i = 0; i < 6; i++) cntBefore[i] = lastCnt[i];
+  controlTickInner();
+
+  // `watch`: every pulse that actually changed, to the 12-bit count. With the arm ON and hands off
+  // the pad, this must print NOTHING. If a joint visibly hunts while nothing prints, the ESP32 is
+  // sending it a rock-steady pulse and the hunting is inside the servo.
+  if (watching && pulseChanged) {
+    Serial.print("PULSE");
+    for (int i = 0; i < 6; i++)
+      if (lastCnt[i] != cntBefore[i] && lastCnt[i] != CNT_NONE)
+        Serial.printf("  J%d %u (%.0fus)", i + 1, lastCnt[i], lastCnt[i] * 1000000.0f / (4096.0f * FRAME_HZ));
+    Serial.println();
+  }
+}
+
+void controlTickInner() {
   // ---- is the pad alive?
   const bool live = pad && pad->isConnected() && (millis() - lastReport) < PAD_TIMEOUT_MS;
   if (!live) {
@@ -417,7 +451,9 @@ void controlTick() {
       for (int i = 0; i < 6; i++) if (!(joint[i].pos == cal.zero_us[i] && joint[i].atRest())) done = false;
       if (done) { homing = false; Serial.println("OK at base pose"); }
     }
-    if (!poseDirty) { poseDirty = true; poseDirtyAt = millis(); }
+    // Only a pulse that actually changed makes the pose worth saving. (This used to be set on every
+    // tick, which rewrote flash every 3 s forever with the arm sitting still.)
+    if (pulseChanged) { poseDirty = true; poseDirtyAt = millis(); }
   }
 
   // ---- advance the wheels
@@ -512,12 +548,13 @@ void showState() {
     Serial.println("  CALIBRATION MISSING -- the arm cannot be enabled. Flash firmware/arm_calib.");
     return;
   }
-  Serial.println("  joint              min      now      max   us/deg  deg now   v limit");
+  Serial.println("  joint              min      now      max   us/deg  deg now   v limit  pulse changes");
   for (int i = 0; i < 6; i++) {
     float q = (joint[i].pos - cal.zero_us[i]) / (cal.us_per_deg[i] * cal.sign[i]);
-    Serial.printf("  %-14s %8.1f %8.1f %8.1f %8.3f %8.1f %8.0f\n", JOINT_NAME[i], cal.min_us[i], joint[i].pos,
-                  cal.max_us[i], cal.us_per_deg[i], q, joint[i].vmax);
+    Serial.printf("  %-14s %8.1f %8.1f %8.1f %8.3f %8.1f %8.0f  %lu\n", JOINT_NAME[i], cal.min_us[i], joint[i].pos,
+                  cal.max_us[i], cal.us_per_deg[i], q, joint[i].vmax, (unsigned long)cntChanges[i]);
   }
+  Serial.println("  (pulse changes only rise while a joint is being driven -- at rest they must stand still)");
   Serial.printf("  wheels L %+.2f  R %+.2f\n", wheel[0], wheel[1]);
 }
 
