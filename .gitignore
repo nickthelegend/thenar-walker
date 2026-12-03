@@ -29,3 +29,6 @@ pi/*.egg-info/
 pi/.venv/
 __pycache__/
 .pytest_cache/
+
+# Bambu CLI output for base v3 (rebuilt by cad/tools/slice_v3.py)
+cad/print/v3/sliced/

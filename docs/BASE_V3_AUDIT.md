@@ -32,7 +32,7 @@ Straight axles (x ±77), Ø140 wheels with rubber inner-tube tyres, 4 × Tauren 
 | ✅ | rules | Start box width <= 200 | 195.1 mm (cut shaft tips are the widest point) |
 | ✅ | rules | Ground clearance >= 50 (flat floor) | 55.50 mm (tub) |
 | ✅ | rules | Ground clearance >= 50 with the rubber squashed 1 mm | 54.50 mm |
-| ✅ | rules | Course sweep (15° ramp to 80 mm, 400 mm bridge, descent, 4 × R40 breakers): body never touches | worst 38.3 mm at robot x 914, pitch -10.3° |
+| ✅ | rules | Course sweep (15° ramp to 80 mm, 400 mm bridge, descent, 4 × R40 breakers): body never touches | worst 36.9 mm at robot x 1366, pitch -13.2° |
 | ✅ | rules | Wheels in continuous contact over the course | largest wheel lift 0.1 mm |
 | ✅ | rules | Ramp 15° grip | needs friction >= 0.27 with all 4 wheels driven; rubber on painted wood is typically 0.6-0.9 — TEST on a 15° board |
 | ✅ | rules | Diagonals track 250 mm | 27 mm each side |
@@ -41,7 +41,7 @@ Straight axles (x ±77), Ø140 wheels with rubber inner-tube tyres, 4 × Tauren 
 | ✅ | rules | Voltage <= 24 V | 3S LiPo, 12.6 V full |
 | ✅ | rules | Start box height <= 300 (STOW pose) | 292.9 mm with the OLD MG996R arm model — re-check with the 25 kg servos + Robonine gripper |
 | ✅ | drive | Ramp torque per motor | 0.45 kg·cm per kg of robot (4 kg -> 1.8) vs 10 kg·cm claimed — redo the bottle test |
-| ✅ | print | RR-01v3_Tub_with_motor_pods is a closed solid | 20928 faces, 246.3 cm³, 240 x 155 x 44 mm |
+| ✅ | print | RR-01v3_Tub_with_motor_pods is a closed solid | 20568 faces, 254.7 cm³, 240 x 155 x 44 mm |
 | ✅ | print | RR-09v3_Wheel_Hub_x4 is a closed solid | 6138 faces, 120.3 cm³, 138 x 24 x 138 mm |
 | ✅ | print | RR-10v3_Tyre_Ring_Inner_x4 is a closed solid | 1896 faces, 18.8 cm³, 138 x 4 x 138 mm |
 | ✅ | print | RR-11v3_Tyre_Ring_Outer_x4 is a closed solid | 2520 faces, 18.9 cm³, 138 x 4 x 138 mm |

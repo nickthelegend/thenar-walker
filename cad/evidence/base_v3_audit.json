@@ -27,7 +27,6 @@
   "GB_ZC": 77.0,
   "TUB_X": 120.0,
   "TUB_Y": 69.0,
-  "Z0": 57.0,
   "FLOOR_T": 3.0,
   "TOP": 100.0,
   "WALL_S": 5.0,
@@ -37,6 +36,7 @@
   "POD_R": 21.0,
   "PLATE_R": 21.5,
   "PLATE_T": 4.0,
+  "Z0": 55.5,
   "GB_HOLE": 37.6,
   "WHEEL_GAP": 1.0,
   "W_IN": 70.0,
@@ -308,8 +308,8 @@
    "group": "rules",
    "check": "Course sweep (15\u00b0 ramp to 80 mm, 400 mm bridge, descent, 4 \u00d7 R40 breakers): body never touches",
    "pass": true,
-   "detail": "worst 38.3 mm at robot x 914, pitch -10.3\u00b0",
-   "margin_mm": 38.3
+   "detail": "worst 36.9 mm at robot x 1366, pitch -13.2\u00b0",
+   "margin_mm": 36.9
   },
   {
    "group": "rules",
@@ -371,7 +371,7 @@
    "group": "print",
    "check": "RR-01v3_Tub_with_motor_pods is a closed solid",
    "pass": true,
-   "detail": "20928 faces, 246.3 cm\u00b3, 240 x 155 x 44 mm",
+   "detail": "20568 faces, 254.7 cm\u00b3, 240 x 155 x 44 mm",
    "margin_mm": null
   },
   {
@@ -423,9 +423,9 @@
   "lowest_point": 55.5,
   "lowest_part": "tub",
   "course_worst": {
-   "clearance": 38.26995275398711,
-   "robot_x": 914.0,
-   "pitch_deg": -10.299999999999791
+   "clearance": 36.884301091474654,
+   "robot_x": 1366.0,
+   "pitch_deg": -13.199999999999832
   },
   "max_wheel_lift": 0.13
  }
