@@ -1,0 +1,388 @@
+{
+ "inputs": {
+  "GB_D": 37.0,
+  "GB_L": 28.5,
+  "MOTOR_L": 72.8,
+  "CAN_D": 27.7,
+  "SHAFT_D": 6.0,
+  "SHAFT_CUT": 24.0,
+  "FLAT": 0.6,
+  "OFFSET": 7.0,
+  "BOSS_D": 12.0,
+  "BOSS_L": 6.0,
+  "PCD": 31.0,
+  "SCREW_SLOT": [
+   -30.0,
+   15.0
+  ],
+  "THREAD_DEPTH": 3.0,
+  "T_RUB": 1.2,
+  "WHEEL_OD": 140.0,
+  "R_W": 70.0,
+  "R_RIM": 68.8,
+  "AXLE_Z": 70.0,
+  "AXLE_X": 77.0,
+  "CENTRE_GAP": 1.5,
+  "FACE_Y": 73.55,
+  "GB_ZC": 77.0,
+  "TUB_X": 120.0,
+  "TUB_Y": 69.0,
+  "Z0": 57.0,
+  "FLOOR_T": 3.0,
+  "TOP": 100.0,
+  "WALL_S": 5.0,
+  "WALL_E": 4.0,
+  "PAD_HALF": 26.0,
+  "PAD_T": 3.0,
+  "POD_R": 21.0,
+  "PLATE_R": 21.5,
+  "PLATE_T": 4.0,
+  "GB_HOLE": 37.6,
+  "WHEEL_GAP": 1.0,
+  "W_IN": 70.0,
+  "W_OUT": 97.55,
+  "WL": 27.549999999999997,
+  "RING_IN_T": 4.0,
+  "RING_OUT_T": 4.0,
+  "RIM_IN_R": 56.0,
+  "BOLT_R": 62.4,
+  "N_BOLTS": 6,
+  "WEB": [
+   11.5,
+   14.5
+  ],
+  "BOSS_R": 11.0,
+  "BORE_R": 3.1,
+  "RECESS_R": 30.5,
+  "BATT": [
+   136.0,
+   43.0,
+   24.0
+  ],
+  "BUCK": [
+   45.0,
+   60.0,
+   28.0
+  ],
+  "BUCK_C": [
+   27.0,
+   33.0
+  ],
+  "PCA": [
+   0.0,
+   -48.0,
+   62.2,
+   25.4,
+   11.0
+  ],
+  "ESP32": [
+   -30.0,
+   -30.0,
+   55.0,
+   28.0
+  ],
+  "TRAY_X": [
+   -17.0,
+   125.0
+  ],
+  "TRAY_Y": [
+   -69.0,
+   -16.0
+  ],
+  "TRAY_WALL": 3.0,
+  "TRAY_WALL_OUT": 5.0,
+  "TRAY_H": 25.0,
+  "TRAY_LOW": 12.0,
+  "TRAY_LOW_X": 14.0,
+  "STRAP_X": [
+   35.0,
+   100.0
+  ],
+  "TRAY_SCREWS": [
+   [
+    35.0,
+    -66.5,
+    "wall"
+   ],
+   [
+    100.0,
+    -66.5,
+    "wall"
+   ],
+   [
+    60.0,
+    -12.5,
+    "nut"
+   ],
+   [
+    112.0,
+    -12.5,
+    "nut"
+   ]
+  ],
+  "CABLE_HOLE": [
+   40.0,
+   -30.0,
+   6.0
+  ],
+  "MOTORS": {
+   "FL": [
+    77.0,
+    1
+   ],
+   "FR": [
+    77.0,
+    -1
+   ],
+   "RL": [
+    -77.0,
+    1
+   ],
+   "RR": [
+    -77.0,
+    -1
+   ]
+  },
+  "Y_RIM0": 4.0,
+  "Y_RIM1": 23.549999999999997,
+  "CLAMP_Y": 21.025
+ },
+ "checks": [
+  {
+   "group": "fit",
+   "check": "No two parts overlap (tub, deck, 4 motors with shafts, wheels, tyres, clamp bolts, battery + tray + straps, buck, PCA9685, ESP32, MDD10A, kill switch, nuts)",
+   "pass": true,
+   "detail": "clear",
+   "margin_mm": null
+  },
+  {
+   "group": "fit",
+   "check": "Arm pose STOW clears the battery, tray, straps and MDD10A (old MG996R arm model)",
+   "pass": true,
+   "detail": "clear; nearest arm part 27.6 mm above the battery",
+   "margin_mm": null
+  },
+  {
+   "group": "fit",
+   "check": "Arm pose HOME clears the battery, tray, straps and MDD10A (old MG996R arm model)",
+   "pass": true,
+   "detail": "clear; nearest arm part 50.8 mm above the battery",
+   "margin_mm": null
+  },
+  {
+   "group": "fit",
+   "check": "Arm pose REACH_450 clears the battery, tray, straps and MDD10A (old MG996R arm model)",
+   "pass": true,
+   "detail": "clear; nearest arm part 50.8 mm above the battery",
+   "margin_mm": null
+  },
+  {
+   "group": "fit",
+   "check": "Arm pose PICK_FLOOR clears the battery, tray, straps and MDD10A (old MG996R arm model)",
+   "pass": true,
+   "detail": "clear; nearest arm part 50.8 mm above the battery",
+   "margin_mm": null
+  },
+  {
+   "group": "fit",
+   "check": "Gearbox top below the deck",
+   "pass": true,
+   "detail": "4.5 mm",
+   "margin_mm": 4.5
+  },
+  {
+   "group": "fit",
+   "check": "Backs of the two motors of an axle",
+   "pass": true,
+   "detail": "1.5 mm apart (motor length 72.8 measured)",
+   "margin_mm": 1.5
+  },
+  {
+   "group": "fit",
+   "check": "Wheel recess clears the pod plate and the M3 heads",
+   "pass": true,
+   "detail": "1.5 mm axially; recess radius 30.5 vs pod 28.5",
+   "margin_mm": 1.5
+  },
+  {
+   "group": "fit",
+   "check": "Wheel clears the tub wall and the deck edge",
+   "pass": true,
+   "detail": "1.0 mm",
+   "margin_mm": 1.0
+  },
+  {
+   "group": "fit",
+   "check": "Shaft inside the clamp hub",
+   "pass": true,
+   "detail": "16.0 mm, flat from 8.0 mm to the cut end (24 mm from the face)",
+   "margin_mm": 16.0
+  },
+  {
+   "group": "fit",
+   "check": "Front/rear tyres on a side clear each other",
+   "pass": true,
+   "detail": "14 mm",
+   "margin_mm": 14.0
+  },
+  {
+   "group": "fit",
+   "check": "Motor face screws",
+   "pass": true,
+   "detail": "M3x6 through the 4 mm plate = 2 mm into the gearbox (M3x7 if the holes are >= 3 mm deep)",
+   "margin_mm": null
+  },
+  {
+   "group": "rules",
+   "check": "Start box length <= 300",
+   "pass": true,
+   "detail": "294.0 mm",
+   "margin_mm": 6.0
+  },
+  {
+   "group": "rules",
+   "check": "Start box width <= 200",
+   "pass": true,
+   "detail": "195.1 mm (cut shaft tips are the widest point)",
+   "margin_mm": 4.9
+  },
+  {
+   "group": "rules",
+   "check": "Ground clearance >= 50 (flat floor)",
+   "pass": true,
+   "detail": "55.50 mm (tub)",
+   "margin_mm": 5.5
+  },
+  {
+   "group": "rules",
+   "check": "Ground clearance >= 50 with the rubber squashed 1 mm",
+   "pass": true,
+   "detail": "54.50 mm",
+   "margin_mm": 4.5
+  },
+  {
+   "group": "rules",
+   "check": "Course sweep (15\u00b0 ramp to 80 mm, 400 mm bridge, descent, 4 \u00d7 R40 breakers): body never touches",
+   "pass": true,
+   "detail": "worst 38.3 mm at robot x 914, pitch -10.3\u00b0",
+   "margin_mm": 38.3
+  },
+  {
+   "group": "rules",
+   "check": "Wheels in continuous contact over the course",
+   "pass": true,
+   "detail": "largest wheel lift 0.1 mm",
+   "margin_mm": 0.9
+  },
+  {
+   "group": "rules",
+   "check": "Ramp 15\u00b0 grip",
+   "pass": true,
+   "detail": "needs friction >= 0.27 with all 4 wheels driven; rubber on painted wood is typically 0.6-0.9 \u2014 TEST on a 15\u00b0 board",
+   "margin_mm": null
+  },
+  {
+   "group": "rules",
+   "check": "Diagonals track 250 mm",
+   "pass": true,
+   "detail": "27 mm each side",
+   "margin_mm": 27.4
+  },
+  {
+   "group": "rules",
+   "check": "Battery cannot detach if the bot tips",
+   "pass": true,
+   "detail": "tray screwed through the deck (2 into the tub wall, 2 nyloc) + 2 screwed straps over the battery",
+   "margin_mm": null
+  },
+  {
+   "group": "rules",
+   "check": "Kill switch on the bot",
+   "pass": true,
+   "detail": "KCD4 in the deck at (-9.0, 47.0) (unchanged)",
+   "margin_mm": null
+  },
+  {
+   "group": "rules",
+   "check": "Voltage <= 24 V",
+   "pass": true,
+   "detail": "3S LiPo, 12.6 V full",
+   "margin_mm": null
+  },
+  {
+   "group": "rules",
+   "check": "Start box height <= 300 (STOW pose)",
+   "pass": true,
+   "detail": "292.9 mm with the OLD MG996R arm model \u2014 re-check with the 25 kg servos + Robonine gripper",
+   "margin_mm": 7.1
+  },
+  {
+   "group": "drive",
+   "check": "Ramp torque per motor",
+   "pass": true,
+   "detail": "0.45 kg\u00b7cm per kg of robot (4 kg -> 1.8) vs 10 kg\u00b7cm claimed \u2014 redo the bottle test",
+   "margin_mm": null
+  },
+  {
+   "group": "print",
+   "check": "RR-01v3_Tub_with_motor_pods is a closed solid",
+   "pass": true,
+   "detail": "20928 faces, 246.3 cm\u00b3, 240 x 155 x 44 mm",
+   "margin_mm": null
+  },
+  {
+   "group": "print",
+   "check": "RR-09v3_Wheel_Hub_x4 is a closed solid",
+   "pass": true,
+   "detail": "4986 faces, 123.8 cm\u00b3, 138 x 24 x 138 mm",
+   "margin_mm": null
+  },
+  {
+   "group": "print",
+   "check": "RR-10v3_Tyre_Ring_Inner_x4 is a closed solid",
+   "pass": true,
+   "detail": "1896 faces, 18.8 cm\u00b3, 138 x 4 x 138 mm",
+   "margin_mm": null
+  },
+  {
+   "group": "print",
+   "check": "RR-11v3_Tyre_Ring_Outer_x4 is a closed solid",
+   "pass": true,
+   "detail": "2520 faces, 18.9 cm\u00b3, 138 x 4 x 138 mm",
+   "margin_mm": null
+  },
+  {
+   "group": "print",
+   "check": "RR-13_Battery_Tray is a closed solid",
+   "pass": true,
+   "detail": "1136 faces, 32.8 cm\u00b3, 142 x 60 x 25 mm",
+   "margin_mm": null
+  },
+  {
+   "group": "print",
+   "check": "RR-14_Battery_Strap_x2 is a closed solid",
+   "pass": true,
+   "detail": "340 faces, 2.1 cm\u00b3, 12 x 59 x 3 mm",
+   "margin_mm": null
+  },
+  {
+   "group": "print",
+   "check": "Everything fits the P1S bed (256 x 256)",
+   "pass": true,
+   "detail": "largest: tub 240 x 155 x 44",
+   "margin_mm": null
+  }
+ ],
+ "overall": {
+  "length": 294.0,
+  "width": 195.1,
+  "lowest_point": 55.5,
+  "lowest_part": "tub",
+  "course_worst": {
+   "clearance": 38.26995275398711,
+   "robot_x": 914.0,
+   "pitch_deg": -10.299999999999791
+  },
+  "max_wheel_lift": 0.13
+ }
+}

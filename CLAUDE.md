@@ -13,9 +13,9 @@ arm stops, gripper keeps holding, stays disabled until a new valid command · ha
 ## The robot as built (Oct 2026)
 | Part | What it is |
 |---|---|
-| Chassis | Printed PETG tub v2 (`cad/tools/tub_v2.py`, mesh CAD) 240 × 138, walls to z 100, THENAR.IO / THENARLABS engraved on the tub walls. Deck = 3 mm wood 250 × 138, top at z 103 |
-| Wheels | Ø140 printed PETG hubs + flat TPU tyre strips, 6.3 mm round bore. Wheelbase 154 (AXLE_X 77) |
-| Drive motors | 4 × local **370 plastic-gearbox** motors: gearbox Ø37.5 × 20, M8 × 13 collar + 13 mm nut through the tub wall, Ø6 shaft with cross-hole, 22 mm long. Passed the 750 ml bottle @ 7 cm lift test. Clearance 51.25 mm at the gearbox bottom, 57 mm at the tub floor (shaft = wheel radius = 70 mm) |
+| Chassis | **Base v3 (Dec 2026, `cad/tools/base_v3.py`, audit `docs/BASE_V3_AUDIT.md`)**: printed tub 240 × 138 with a motor pod (sleeve + 4 mm face plate, slotted 6 × M3 on Ø31) on each side, logos engraved. Deck unchanged = 3 mm wood 250 × 138, top at z 103. Battery in a screwed tray + 2 straps on the deck front-right; 300 W buck (60 × 45 × 28) zip-tied in the tub. Old v2 tub: `tub_v2.py` |
+| Wheels | v3: Ø140, **straight axles** (x ±77, wheelbase 154), dished printed hub that clears the motor pod, rubber inner-tube strip clamped between two bolted tyre rings (TPU slipped on the 15° ramp). D-bore clamp hub: shaft cut to 24 mm from the gearbox face, 0.6 mm flat filed from 8 mm to the end, one M3×16 clamp bolt. A staggered layout (no shaft cutting) was rejected: one wheel lifted up to 18 mm on the breakers |
+| Drive motors | 4 × **Tauren MGB37-3851218000-180K** (12 V, 100 rpm, 180:1, RS-385). Owner-measured: 72.8 mm face→tabs, gearbox Ø37 × 28.5, round Ø6 shaft 38.5 long with a Ø2 cross-hole at 27.8 (cut off in v3); 6 × M3 on Ø31, 7 mm shaft offset (sheet + Pololu 37D drawing). Mounted back to back, shaft DOWN (body 7 mm above the axle): lowest point 55.5 mm (pod), 58.5 under the gearbox. Can Ø, shaft Ø, thread depth still to confirm. (Before: local 370 plastic-gearbox motors, `tub_v2.py`) |
 | Motor driver | **Cytron MDD10A** Rev2, sign-magnitude PWM + DIR, 20 kHz. Ch1 = both left motors in parallel, ch2 = both right |
 | Arm | 6 × 25 kg·cm digital positional PWM servos (DS3225-class, 180°/270° unknown) on a **PCA9685** (0x40, 50 Hz, OE active-low). Channels: 0 base pan, 1 shoulder lift, 2 elbow, 3 wrist flex, 4 wrist roll, 5 [Robonine parallel rack-and-pinion gripper](https://github.com/roboninecom/SO-ARM100-101-102-Parallel-Gripper/blob/main/docs/specifications.md) (= J1..J6). The pinion's STS3215 disc fit on the DS3225 horn is untested. |
 | Brain | **Raspberry Pi** (moving from the ESP32, Oct 26): `pi/` runs the same protocol and rules in Python and adds a camera for the Hasami brain. The ESP32 build stays in `firmware/` — but the board on COM5 is a **classic ESP32, not an S3** (see below) |
@@ -242,6 +242,10 @@ Web Serial and gamepads).
   SolidWorks model/assembly is still v1 and needs resyncing.
 
 ## Open items
+0. **Base v3** (all 32 audit checks pass): confirm can Ø (27.7), shaft Ø (6.0), M3 thread depth, inner-tube wall (1.2) before printing;
+   test rubber grip on a 15° board; redo the bottle test with the Tauren motor; re-check the arm (25 kg servos + Robonine
+   gripper) against the deck battery tray and the 300 mm start height — the audit used the old MG996R arm model.
+   Deck needs 4 new Ø3.4 holes + one Ø12 cable hole for the tray (positions in `base_v3.py`).
 1. Bring up the Pi build on the robot: Raspberry Pi OS Bookworm, I2C on, `pwm-2chan` overlay, `i2cdetect` shows 40,
    calibrate all six new servos (never `seed-known` for the parallel gripper), wheels off the ground, then the phone. Confirm the Pi model and the camera.
 2. Confirm the MDD10A pins and wheel directions on the real robot (wheels off the ground).
