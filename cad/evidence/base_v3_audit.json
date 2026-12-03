@@ -47,12 +47,14 @@
   "RIM_IN_R": 56.0,
   "BOLT_R": 62.4,
   "N_BOLTS": 6,
+  "FOLD_R": 64.6,
+  "FOLD_D": 1.0,
   "WEB": [
    11.5,
    14.5
   ],
   "BOSS_R": 11.0,
-  "BORE_R": 3.1,
+  "BORE_R": 3.15,
   "RECESS_R": 30.5,
   "BATT": [
    136.0,
@@ -148,6 +150,48 @@
   "CLAMP_Y": 21.025
  },
  "checks": [
+  {
+   "group": "wheel",
+   "check": "Hub, rings, rubber, 6 bolts + nuts and the clamp bolt: nothing overlaps",
+   "pass": true,
+   "detail": "clear",
+   "margin_mm": null
+  },
+  {
+   "group": "wheel",
+   "check": "M3x25 ring bolts: nut fully engaged, tip stays inside the inner ring",
+   "pass": true,
+   "detail": "tip 0.35 mm from the inner face, nut 0.6-3.0 mm deep -> full 2.4 mm engagement",
+   "margin_mm": null
+  },
+  {
+   "group": "wheel",
+   "check": "Bolt holes line up through outer ring, rim and inner ring",
+   "pass": true,
+   "detail": "a straight line through every hole centre touches no material",
+   "margin_mm": null
+  },
+  {
+   "group": "wheel",
+   "check": "Rubber folds sit in the rim pockets, outside the bolt circle",
+   "pass": true,
+   "detail": "folds r 64.6-68.8, bolt holes r 60.7-64.1; pocket 1.0 mm for a 1.2 mm tube",
+   "margin_mm": null
+  },
+  {
+   "group": "wheel",
+   "check": "Clamp bolt",
+   "pass": true,
+   "detail": "M3x16 minimum (2 mm into the nut), M3x18 better; head and nut sit on printed seats inside the hub",
+   "margin_mm": null
+  },
+  {
+   "group": "wheel",
+   "check": "Filed shaft slides into the D bore",
+   "pass": true,
+   "detail": "round part 0.15 mm clearance, flat 0.15 mm; the clamp takes up the rest",
+   "margin_mm": null
+  },
   {
    "group": "fit",
    "check": "No two parts overlap (tub, deck, 4 motors with shafts, wheels, tyres, clamp bolts, battery + tray + straps, buck, PCA9685, ESP32, MDD10A, kill switch, nuts)",
@@ -334,7 +378,7 @@
    "group": "print",
    "check": "RR-09v3_Wheel_Hub_x4 is a closed solid",
    "pass": true,
-   "detail": "4986 faces, 123.8 cm\u00b3, 138 x 24 x 138 mm",
+   "detail": "6138 faces, 120.3 cm\u00b3, 138 x 24 x 138 mm",
    "margin_mm": null
   },
   {

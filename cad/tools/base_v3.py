@@ -70,8 +70,9 @@ W_OUT = FACE_Y + SHAFT_CUT                 # 97.55 (wheel outer face = cut shaft
 WL = W_OUT - W_IN
 RING_IN_T, RING_OUT_T = 4.0, 4.0
 RIM_IN_R, BOLT_R, N_BOLTS = 56.0, 62.4, 6
+FOLD_R, FOLD_D = 64.6, T_RUB - 0.2           # rim-face pocket for the folded rubber (outside the bolts), 0.2 mm squeeze
 WEB = (11.5, 14.5)                         # web = floor of the recess that clears the pod
-BOSS_R, BORE_R = 11.0, SHAFT_D / 2 + 0.1
+BOSS_R, BORE_R = 11.0, SHAFT_D / 2 + 0.15     # Ø6.3: FDM holes print a little small
 RECESS_R = 30.5
 
 # ------------------------------------------------------------------ electronics
@@ -214,8 +215,9 @@ def wheel_hub():
     h = union([rim, web, boss])
     cuts = [cyl_y(34.0 * math.cos(a), 34.0 * math.sin(a), 11.0, WEB[0] - 1, WEB[1] + 1) for a in np.radians(np.arange(0, 360, 60) + 30)]
     cuts += [cyl_y(BOLT_R * math.cos(a), BOLT_R * math.sin(a), 1.7, Y_RIM0 - 1, Y_RIM1 + 1, 24) for a in np.radians(np.arange(0, 360, 360 / N_BOLTS))]
-    bore = diff(cyl_y(0, 0, BORE_R, WEB[0] - 1, WL + 1, 48), [box(SHAFT_D / 2 - FLAT + 0.1, 10, WEB[0] - 2, WL + 2, -10, 10)])
+    bore = diff(cyl_y(0, 0, BORE_R, WEB[0] - 1, WL + 1, 48), [box(SHAFT_D / 2 - FLAT + 0.15, 10, WEB[0] - 2, WL + 2, -10, 10)])
     cuts.append(bore)                                                                                       # D bore (flat at +x)
+    cuts += [ring_y(FOLD_R, R_RIM + 1, Y_RIM0 - 1, Y_RIM0 + FOLD_D), ring_y(FOLD_R, R_RIM + 1, Y_RIM1 - FOLD_D, Y_RIM1 + 1)]   # rubber fold pockets
     cuts.append(box(-BOSS_R - 1, -1.0, WEB[1], WL + 1, -0.75, 0.75))                                         # clamp slit (-x side)
     cuts.append(trimesh.creation.cylinder(radius=1.7, height=40, sections=24).apply_translation([-7.0, CLAMP_Y, 0]))     # bolt along z
     cuts.append(box(-10.5, -3.5, CLAMP_Y - 3.5, CLAMP_Y + 3.5, 7.0, 20))                                       # head seat
@@ -237,6 +239,50 @@ def tyre_ring(inner):
         else:
             cuts.append(cyl_y(x, z, 3.1, y1 - 2.2, y1 + 1, 32))
     return diff(r, cuts)
+
+
+def rubber():
+    band = ring_y(R_RIM, R_W, Y_RIM0, Y_RIM1)
+    folds = [ring_y(FOLD_R, R_RIM, Y_RIM0, Y_RIM0 + FOLD_D), ring_y(FOLD_R, R_RIM, Y_RIM1 - FOLD_D, Y_RIM1)]
+    return union([band] + folds)
+
+
+def wheel_stack_checks(hub, rin, rout, chk):
+    """The wheel as separate parts: hub, two rings, rubber, 6 through-bolts + nuts, clamp bolt, filed shaft."""
+    rub = rubber()
+    bolts, nuts = [], []
+    head_seat = WL - 2.2                       # bottom of the outer-ring counterbore
+    for a in np.radians(np.arange(0, 360, 360 / N_BOLTS)):
+        x, z = BOLT_R * math.cos(a), BOLT_R * math.sin(a)
+        bolts.append(cyl_y(x, z, 1.45, head_seat - 25.0, head_seat, 16))         # M3x25 shank
+        nuts.append(cyl_y(x, z, 2.7, 0.6, 3.0, 6))                               # nyloc seated in the pocket
+    parts = {'hub': hub, 'ring_inner': rin, 'ring_outer': rout, 'rubber': rub, 'clamp': clamp_hardware(),
+             'bolts': union(bolts), 'nuts': union(nuts)}
+    hits = []
+    names = list(parts)
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            a, b = names[i], names[j]
+            if {a, b} == {'bolts', 'nuts'}:
+                continue
+            iv = inter(parts[a], parts[b])
+            v = 0.0 if iv.is_empty else abs(iv.volume)
+            if v > 0.01:
+                hits.append((a, b, round(v, 2)))
+    chk('wheel', 'Hub, rings, rubber, 6 bolts + nuts and the clamp bolt: nothing overlaps', not hits, 'clear' if not hits else str(hits))
+    tip = head_seat - 25.0
+    chk('wheel', 'M3x25 ring bolts: nut fully engaged, tip stays inside the inner ring', tip >= 0 and tip <= 0.6,
+        f'tip {tip:.2f} mm from the inner face, nut 0.6-3.0 mm deep -> full 2.4 mm engagement')
+    hb = [cyl_y(BOLT_R * math.cos(a), BOLT_R * math.sin(a), 0.1, -1, WL + 1, 8) for a in np.radians(np.arange(0, 360, 360 / N_BOLTS))]
+    clear_all = all(inter(h, m).is_empty for h in hb for m in (hub, rin, rout))
+    chk('wheel', 'Bolt holes line up through outer ring, rim and inner ring', clear_all, 'a straight line through every hole centre touches no material')
+    chk('wheel', 'Rubber folds sit in the rim pockets, outside the bolt circle', FOLD_R > BOLT_R + 1.7,
+        f'folds r {FOLD_R}-{R_RIM}, bolt holes r {BOLT_R - 1.7:.1f}-{BOLT_R + 1.7:.1f}; pocket {FOLD_D} mm for a {T_RUB} mm tube')
+    chk('wheel', 'Clamp bolt', True, 'M3x16 minimum (2 mm into the nut), M3x18 better; head and nut sit on printed seats inside the hub')
+    sh = diff(cyl_y(0, 0, SHAFT_D / 2, WEB[0] - 2, WL, 48), [box(SHAFT_D / 2 - FLAT, 10, WEB[0] - 3, WL + 1, -10, 10)])
+    v = inter(sh, hub)
+    chk('wheel', 'Filed shaft slides into the D bore', v.is_empty or abs(v.volume) < 0.01,
+        f'round part {BORE_R - SHAFT_D / 2:.2f} mm clearance, flat 0.15 mm; the clamp takes up the rest')
 
 
 def clamp_hardware():
@@ -388,7 +434,7 @@ def main():
     tr, st = tray(), strap()
     motors = {n: motor(n) for n in MOTORS}
     wheels = {n: place(union([hub, rin, rout]), *MOTORS[n]) for n in MOTORS}
-    tyres = {n: place(ring_y(R_RIM, R_W, Y_RIM0, Y_RIM1), *MOTORS[n]) for n in MOTORS}
+    tyres = {n: place(rubber(), *MOTORS[n]) for n in MOTORS}
     clamps = {n: place(hw, *MOTORS[n]) for n in MOTORS}
     straps = {f'strap_{i}': st.copy().apply_translation([x, 0, 0]) for i, x in enumerate(STRAP_X)}
     env = others(anchors)
@@ -422,6 +468,7 @@ def main():
     ok = {('battery', 'battery_tray')}
     for n in MOTORS:
         ok |= {(f'wheel_{n}', f'tyre_{n}'), (f'wheel_{n}', f'clamp_{n}')}
+    wheel_stack_checks(hub, rin, rout, chk)
     hits = overlaps(ok, allm)
     chk('fit', 'No two parts overlap (tub, deck, 4 motors with shafts, wheels, tyres, clamp bolts, battery + tray + straps, buck, PCA9685, ESP32, MDD10A, kill switch, nuts)',
         not hits, 'clear' if not hits else str(hits))

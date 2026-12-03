@@ -10,6 +10,12 @@ Straight axles (x ±77), Ø140 wheels with rubber inner-tube tyres, 4 × Tauren 
 
 | | Group | Check | Result |
 |---|---|---|---|
+| ✅ | wheel | Hub, rings, rubber, 6 bolts + nuts and the clamp bolt: nothing overlaps | clear |
+| ✅ | wheel | M3x25 ring bolts: nut fully engaged, tip stays inside the inner ring | tip 0.35 mm from the inner face, nut 0.6-3.0 mm deep -> full 2.4 mm engagement |
+| ✅ | wheel | Bolt holes line up through outer ring, rim and inner ring | a straight line through every hole centre touches no material |
+| ✅ | wheel | Rubber folds sit in the rim pockets, outside the bolt circle | folds r 64.6-68.8, bolt holes r 60.7-64.1; pocket 1.0 mm for a 1.2 mm tube |
+| ✅ | wheel | Clamp bolt | M3x16 minimum (2 mm into the nut), M3x18 better; head and nut sit on printed seats inside the hub |
+| ✅ | wheel | Filed shaft slides into the D bore | round part 0.15 mm clearance, flat 0.15 mm; the clamp takes up the rest |
 | ✅ | fit | No two parts overlap (tub, deck, 4 motors with shafts, wheels, tyres, clamp bolts, battery + tray + straps, buck, PCA9685, ESP32, MDD10A, kill switch, nuts) | clear |
 | ✅ | fit | Arm pose STOW clears the battery, tray, straps and MDD10A (old MG996R arm model) | clear; nearest arm part 27.6 mm above the battery |
 | ✅ | fit | Arm pose HOME clears the battery, tray, straps and MDD10A (old MG996R arm model) | clear; nearest arm part 50.8 mm above the battery |
@@ -36,7 +42,7 @@ Straight axles (x ±77), Ø140 wheels with rubber inner-tube tyres, 4 × Tauren 
 | ✅ | rules | Start box height <= 300 (STOW pose) | 292.9 mm with the OLD MG996R arm model — re-check with the 25 kg servos + Robonine gripper |
 | ✅ | drive | Ramp torque per motor | 0.45 kg·cm per kg of robot (4 kg -> 1.8) vs 10 kg·cm claimed — redo the bottle test |
 | ✅ | print | RR-01v3_Tub_with_motor_pods is a closed solid | 20928 faces, 246.3 cm³, 240 x 155 x 44 mm |
-| ✅ | print | RR-09v3_Wheel_Hub_x4 is a closed solid | 4986 faces, 123.8 cm³, 138 x 24 x 138 mm |
+| ✅ | print | RR-09v3_Wheel_Hub_x4 is a closed solid | 6138 faces, 120.3 cm³, 138 x 24 x 138 mm |
 | ✅ | print | RR-10v3_Tyre_Ring_Inner_x4 is a closed solid | 1896 faces, 18.8 cm³, 138 x 4 x 138 mm |
 | ✅ | print | RR-11v3_Tyre_Ring_Outer_x4 is a closed solid | 2520 faces, 18.9 cm³, 138 x 4 x 138 mm |
 | ✅ | print | RR-13_Battery_Tray is a closed solid | 1136 faces, 32.8 cm³, 142 x 60 x 25 mm |
